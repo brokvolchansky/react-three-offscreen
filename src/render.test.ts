@@ -48,10 +48,10 @@ let scope: WorkerScope
 
 const send = (type: string, payload: unknown) => scope.onmessage?.({ data: { type, payload } })
 
-const init = async (props: Record<string, unknown> = initConfiguration) => {
+const init = async (props: Record<string, unknown> = initConfiguration, drawingSurface: object = {}) => {
   send('init', {
     props,
-    drawingSurface: {},
+    drawingSurface,
     width: 800,
     height: 600,
     top: 0,
@@ -165,5 +165,23 @@ describe('props', () => {
     send('props', { dpr: 2 })
 
     expect(root.configure).not.toHaveBeenCalled()
+  })
+})
+
+describe('dom_events', () => {
+  it('dispatches forwarded events with the shimmed canvas as target, so that r3f can capture the pointer', async () => {
+    const canvas = {} as HTMLElement
+    await init(initConfiguration, canvas)
+    const onPointerDown = vi.fn((event: PointerEvent) => {
+      const target = event.target as HTMLElement
+      target.setPointerCapture(event.pointerId)
+      target.releasePointerCapture(event.pointerId)
+    })
+    canvas.addEventListener('pointerdown', onPointerDown)
+
+    expect(() => send('dom_events', { eventName: 'pointerdown', pointerId: 1 })).not.toThrow()
+
+    expect(onPointerDown).toHaveBeenCalledTimes(1)
+    expect(onPointerDown.mock.calls[0][0].target).toBe(canvas)
   })
 })

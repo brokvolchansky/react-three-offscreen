@@ -484,6 +484,8 @@ function render(children, renderer = 'webgl') {
   // configure call re-passes it, as react-three-fiber's own Canvas does on every size change.
   let configuration = {};
   let initializing = false;
+  // The shimmed canvas every forwarded DOM event is dispatched to (see handleEvents)
+  let eventTarget;
   const emitter = mitt();
   const handleInit = async payload => {
     initializing = true;
@@ -541,6 +543,7 @@ function render(children, renderer = 'webgl') {
           emitter.off(event, callback);
         }
       });
+      eventTarget = canvas;
       // Set canvas dimensions before creating WebGPU context
       canvas.width = width * Math.min(Math.max(1, pixelRatio), 2);
       canvas.height = height * Math.min(Math.max(1, pixelRatio), 2);
@@ -665,9 +668,12 @@ function render(children, renderer = 'webgl') {
       handleMouseMovement(payload.movementX, payload.movementY);
     }
 
-    // Emit to r3f event system
+    // Emit to r3f event system. A DOM event carries its target, and r3f calls event.target.setPointerCapture()
+    // when a scene object captures the pointer; the target cannot be posted to the worker, so the shimmed
+    // canvas (its capture methods are no-ops, the main thread already captures the pointer) stands in for it.
     emitter.emit(eventName, {
       ...payload,
+      target: eventTarget,
       preventDefault() {},
       stopPropagation() {}
     });
